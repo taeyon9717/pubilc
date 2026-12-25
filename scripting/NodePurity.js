@@ -223,7 +223,7 @@ function decide(ok) {
     const changed = $config.setSelectPolicy(GROUP, best.name);
     switched = !!changed;
     msg = changed
-      ? "已切换 " + current + " → " + best.name + "（纯净度 " + best.score + "，AI " + (best.ai || 0) + "/4，" + best.cc + "，" + best.ms + "ms）"
+      ? "已切换 " + current + " → " + best.name + "（纯净度 " + best.score + "，" + best.cc + "，" + best.ms + "ms）"
       : "切换失败：策略组或节点无效（" + GROUP + " / " + best.name + "），确认该组是手动选择类型";
   }
   const end = () => {
