@@ -3,8 +3,8 @@
 // 参数（插件 [Argument]）：group 策略组名，threshold 切换门槛分差，notify 是否通知
 
 let args = (typeof $argument === "object" && $argument) ? $argument : {};
-if (Array.isArray(args)) args = { group: args[0], threshold: args[1], notify: args[2] };
-const GROUPS = String(args.group || "PROXY").split(/[,，;；]/).map(x => x.trim()).filter(Boolean);
+if (Array.isArray(args)) args = { proxy: args[0], manual: args[1], Muse: args[2], threshold: args[3], notify: args[4] };
+const GROUPS = [["PROXY", args.proxy], ["手动策略", args.manual], ["Muse", args.Muse]].filter(x => x[1] === true || x[1] === "true").map(x => x[0]);
 const THRESHOLD = Number(args.threshold != null ? args.threshold : 5);
 const NOTIFY = args.notify !== false;
 const CACHE_KEY = "purity-cache-v10"; // 节点分数跨组共用缓存
@@ -341,7 +341,7 @@ $config.getSubPolicies(GROUP, function (text) {
 });
 }
 
-// 逐个策略组顺序检测（group 参数逗号分隔可填多个）
+// 逐个策略组顺序检测（插件里三个开关控制）
 let gi = 0;
 (function nextGroup() {
   if (gi >= GROUPS.length) return $done();
