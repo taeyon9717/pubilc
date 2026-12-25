@@ -7,7 +7,7 @@ if (Array.isArray(args)) args = { group: args[0], threshold: args[1], notify: ar
 const GROUP = args.group || "PROXY";
 const THRESHOLD = Number(args.threshold != null ? args.threshold : 5);
 const NOTIFY = args.notify !== false;
-const CACHE_KEY = "purity-cache-v4-" + GROUP;
+const CACHE_KEY = "purity-cache-v5-" + GROUP;
 const CACHE_TTL = 6 * 3600 * 1000; // 分数缓存 6 小时
 
 function scoreOf(d) {
@@ -123,15 +123,23 @@ $config.getSubPolicies(GROUP, function (text) {
   });
 
   if (!todo.length) return finish(results);
-  let pending = todo.length;
-  todo.forEach(i => {
-    checkNode(nodes[i], function (r) {
-      results[i] = r;
-      if (r) cache[nodes[i]] = { at: Date.now(), r: r };
-      if (--pending === 0) {
-        try { $persistentStore.write(JSON.stringify(cache), CACHE_KEY); } catch (e) {}
-        finish(results);
-      }
-    });
-  });
+  // 限并发：44 节点 × 每节点多次请求，全并发会把连接打满、拖垮正常流量
+  const CONCURRENCY = 4;
+  let idx = 0, running = 0, doneCount = 0;
+  function next() {
+    while (running < CONCURRENCY && idx < todo.length) {
+      const i = todo[idx++];
+      running++;
+      checkNode(nodes[i], function (r) {
+        results[i] = r;
+        if (r) cache[nodes[i]] = { at: Date.now(), r: r };
+        running--;
+        if (++doneCount === todo.length) {
+          try { $persistentStore.write(JSON.stringify(cache), CACHE_KEY); } catch (e) {}
+          finish(results);
+        } else next();
+      });
+    }
+  }
+  next();
 });
