@@ -2,8 +2,12 @@
 // 逐个节点查出口 IP 纯净度：ip-api + Net.Coffee 信任分 + ping123 风险分三源平均（后两源借鉴 ip-toolbox 的接口与换算），选最高分切到目标策略组。
 // 参数（插件 [Argument]）：group 策略组名，threshold 切换门槛分差，notify 是否通知
 
-let args = (typeof $argument === "object" && $argument) ? $argument : {};
+let args = {};
+if (typeof $argument === "string") {
+  try { args = JSON.parse($argument); } catch (e) { args = $argument.split(",").map(x => x.trim()); }
+} else if (typeof $argument === "object" && $argument) args = $argument;
 if (Array.isArray(args)) args = { proxy: args[0], manual: args[1], Muse: args[2], threshold: args[3], notify: args[4] };
+console.log("NodePurity args: " + JSON.stringify(args));
 const GROUPS = [["PROXY", args.proxy], ["手动策略", args.manual], ["Muse", args.Muse]].filter(x => x[1] === true || x[1] === "true" || x[1] === 1 || x[1] === "1").map(x => x[0]);
 const THRESHOLD = Number(args.threshold != null ? args.threshold : 5);
 const NOTIFY = args.notify !== false;
