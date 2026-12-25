@@ -1,0 +1,15 @@
+#!name=节点纯净度自动选择
+#!desc=每 6 小时逐个检测策略组内节点的出口 IP 纯净度（代理/VPN 标记、机房 IP、移动网络），自动切换到纯净度最高的节点；同分比延迟，新节点须高出当前达门槛分差才切换。目标策略组必须是手动选择（select）类型。
+#!author=Muse
+#!date=2026-12-25
+#!category=节点
+#!homepage=https://github.com/taeyon9717/pubilc
+
+[Argument]
+group = input,PROXY,tag=策略组名,desc=要接管的手动选择策略组
+threshold = input,5,type=number,tag=切换门槛分差,desc=新节点纯净度须高出当前节点至少这么多分才切换
+notify = switch,true,tag=切换通知
+
+[Script]
+cron "0 */6 * * *" script-path=https://raw.githubusercontent.com/taeyon9717/pubilc/main/scripting/NodePurity.js,tag=纯净度定时检测,timeout=300,argument=[{group},{threshold},{notify}]
+generic script-path=https://raw.githubusercontent.com/taeyon9717/pubilc/main/scripting/NodePurity.js,tag=纯净度立即检测,timeout=300,argument=[{group},{threshold},{notify}]
