@@ -1,5 +1,5 @@
 // 节点纯净度自动选择 for Loon
-// 逐个节点查出口 IP 纯净度（ip-api.com 免费接口），选最高分切到目标策略组。
+// 逐个节点查出口 IP 纯净度：ip-api + Net.Coffee 信任分 + ping123 风险分三源平均（后两源借鉴 ip-toolbox 的接口与换算），选最高分切到目标策略组。
 // 参数（插件 [Argument]）：group 策略组名，threshold 切换门槛分差，notify 是否通知
 
 let args = (typeof $argument === "object" && $argument) ? $argument : {};
@@ -7,7 +7,7 @@ if (Array.isArray(args)) args = { group: args[0], threshold: args[1], notify: ar
 const GROUP = args.group || "PROXY";
 const THRESHOLD = Number(args.threshold != null ? args.threshold : 5);
 const NOTIFY = args.notify !== false;
-const CACHE_KEY = "purity-cache-v5-" + GROUP;
+const CACHE_KEY = "purity-cache-v6-" + GROUP;
 const CACHE_TTL = 6 * 3600 * 1000; // 分数缓存 6 小时
 
 function scoreOf(d) {
@@ -50,6 +50,25 @@ function checkConn(name, cb) {
   });
 }
 
+function multiScore(ip, name, baseScore, cb) {
+  // 借鉴 ip-toolbox：Net.Coffee trust_score 直接作纯净度，ping123 risk.score 换算 100-风险
+  let pending = 2;
+  const scores = [baseScore];
+  const done = () => {
+    if (--pending === 0) cb(Math.round(scores.reduce((a, b) => a + b, 0) / scores.length), scores.length);
+  };
+  $httpClient.get({ url: "https://ip.net.coffee/api/ipv2/lookup/" + encodeURIComponent(ip), timeout: 8000, headers: { "Accept": "application/json" } },
+    function (err, resp, data) {
+      try { const j = JSON.parse(data); const v = Number(j.trust_score); if (!err && isFinite(v)) scores.push(Math.max(0, Math.min(100, v))); } catch (e) {}
+      done();
+    });
+  $httpClient.get({ url: "https://ping123.app/api/lookup?q=" + encodeURIComponent(ip), node: name, timeout: 8000, headers: { "Accept": "application/json" } },
+    function (err, resp, data) {
+      try { const j = JSON.parse(data); const v = Number(j.risk && j.risk.score); if (!err && isFinite(v)) scores.push(Math.max(0, Math.min(100, 100 - v))); } catch (e) {}
+      done();
+    });
+}
+
 function checkNode(name, cb) {
   const t0 = Date.now();
   $httpClient.get({
@@ -63,9 +82,13 @@ function checkNode(name, cb) {
       const d = JSON.parse(data);
       if (d.status !== "success") return cb(null);
       const base = { name: name, score: scoreOf(d), ms: ms, ip: d.query, cc: d.countryCode, isp: d.isp, proxy: !!d.proxy, hosting: !!d.hosting, mobile: !!d.mobile };
-      checkAI(name, function (aiPass) {
-        base.ai = aiPass;
-        checkConn(name, function (conn) { base.conn = conn; cb(base); });
+      multiScore(d.query, name, base.score, function (avg, n) {
+        base.score = avg;
+        base.sources = n;
+        checkAI(name, function (aiPass) {
+          base.ai = aiPass;
+          checkConn(name, function (conn) { base.conn = conn; cb(base); });
+        });
       });
     } catch (e) { cb(null); }
   });
