@@ -1,0 +1,10 @@
+#!name=GLaDOS 自动签到
+#!desc=每天 06:00 自动签到；本地捕获 Cookie，不含积分兑换
+#!author=taeyon9717
+
+[Script]
+http-request ^https?:\\/\\/glados\\.[a-z]+\\/api\\/user\\/checkin script-path=https://cdn.jsdelivr.net/gh/taeyon9717/pubilc@main/Loon/plugin/GLaDOS/GLaDOS.js, requires-body=false, timeout=10
+cron "0 6 * * *" script-path=https://cdn.jsdelivr.net/gh/taeyon9717/pubilc@main/Loon/plugin/GLaDOS/GLaDOS.js, timeout=60
+
+[MITM]
+hostname = glados.cloud

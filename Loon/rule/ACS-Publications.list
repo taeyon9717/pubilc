@@ -1,0 +1,27 @@
+# ACS Publications / ACS Journals - Loon Rule Set
+# Updated: 2026-11-16
+# Policy intentionally omitted: choose the policy manually in Loon.
+# Scope: ACS journal reading, article pages, Supporting Information, author resources and ACS sign-in/submission.
+# Note: Static rules cannot guarantee every third-party CDN/API endpoint. Add observed hosts from Loon request logs when necessary.
+
+# === Core: ACS Publications journal platform ===
+DOMAIN-SUFFIX,pubs.acs.org
+
+# === Supporting Information (ACS Figshare) ===
+DOMAIN-SUFFIX,acs.figshare.com
+
+# === ACS ID / login / manuscript submission ===
+DOMAIN-SUFFIX,publish.acs.org
+DOMAIN-SUFFIX,acsparagonplus.acs.org
+DOMAIN-SUFFIX,paragonplus.acs.org
+DOMAIN-SUFFIX,pubsapp.acs.org
+DOMAIN-SUFFIX,services.acs.org
+
+# === ACS author / researcher resources ===
+DOMAIN-SUFFIX,researcher-resources.acs.org
+
+# === Optional ACS editorial / publishing information ===
+DOMAIN-SUFFIX,axial.acs.org
+DOMAIN,jpa.acs.org
+
+# End of ACS Publications rules

@@ -1,0 +1,26 @@
+#!name=腾讯文档小程序去广告
+#!desc=拦截腾讯文档小程序广告接口与微信/广点通广告素材域名。广告位由微信原生组件经 mmtls 下发，网络层只能拦素材图，广告卡片可能仍会出现（图片空白）。
+#!author=Muse
+#!icon=https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/b6/17/d9/b617d923-a7e8-b0d1-e56f-06e1e5d94400/AppIcon-0-0-1x_U007epad-0-11-0-0-sRGB-GLES2_U002c0-85-220.png/150x150bb.jpg
+#!homepage=https://github.com/taeyon9717/pubilc
+#!date=2026-12-25
+#!category=去广告
+
+[Rule]
+# 腾讯广告投放配置
+DOMAIN,rdelivery.qq.com,REJECT
+# 广点通 GDT
+DOMAIN-SUFFIX,gdt.qq.com,REJECT
+DOMAIN-SUFFIX,pgdt.gtimg.cn,REJECT
+# 微信广告素材子域（勿整域拦 wxs.qq.com，会误伤视频号/朋友圈图片）
+DOMAIN,wxa.wxs.qq.com,REJECT
+DOMAIN,wximg.wxs.qq.com,REJECT
+DOMAIN,wxsnsdy.wxs.qq.com,REJECT
+DOMAIN,wxsnsdythumb.wxs.qq.com,REJECT
+
+[Rewrite]
+# 腾讯文档广告接口返回空 JSON，让小程序以为无广告
+^https://docs\.qq\.com/api/advertise/tianshu/getads url reject-dict
+
+[Mitm]
+hostname = docs.qq.com
