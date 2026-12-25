@@ -7,7 +7,7 @@ if (typeof $argument === "string") {
   try { args = JSON.parse($argument); } catch (e) { args = $argument.split(",").map(x => x.trim()); }
 } else if (typeof $argument === "object" && $argument) args = $argument;
 if (Array.isArray(args)) args = { proxy: args[0], manual: args[1], Muse: args[2], threshold: args[3], notify: args[4] };
-console.log("NodePurity args: " + JSON.stringify(args));
+$notification.post("NodePurity 调试", "argument 类型: " + typeof $argument, JSON.stringify($argument));
 const GROUPS = [["PROXY", args.proxy], ["手动策略", args.manual], ["Muse", args.Muse]].filter(x => x[1] === true || x[1] === "true" || x[1] === 1 || x[1] === "1").map(x => x[0]);
 const THRESHOLD = Number(args.threshold != null ? args.threshold : 5);
 const NOTIFY = args.notify !== false;
