@@ -7,7 +7,7 @@ if (Array.isArray(args)) args = { group: args[0], threshold: args[1], notify: ar
 const GROUP = args.group || "PROXY";
 const THRESHOLD = Number(args.threshold != null ? args.threshold : 5);
 const NOTIFY = args.notify !== false;
-const CACHE_KEY = "purity-cache-v8-" + GROUP;
+const CACHE_KEY = "purity-cache-v9-" + GROUP;
 const CACHE_TTL = 6 * 3600 * 1000; // 分数缓存 6 小时
 
 function scoreOf(d) {
@@ -33,7 +33,7 @@ function checkConn(name, cb) {
 
 function multiScore(ip, name, baseScore, cb) {
   // 借鉴 ip-toolbox：Net.Coffee trust_score 直接作纯净度，ping123 risk.score 换算 100-风险
-  let pending = 2;
+  let pending = 4;
   const scores = [baseScore];
   const done = () => {
     if (--pending === 0) cb(Math.round(scores.reduce((a, b) => a + b, 0) / scores.length), scores.length);
@@ -46,6 +46,16 @@ function multiScore(ip, name, baseScore, cb) {
   $httpClient.get({ url: "https://ping123.app/api/lookup?q=" + encodeURIComponent(ip), node: name, timeout: 8000, headers: { "Accept": "application/json" } },
     function (err, resp, data) {
       try { const j = JSON.parse(data); const v = Number(j.risk && j.risk.score); if (!err && isFinite(v)) scores.push(Math.max(0, Math.min(100, 100 - v))); } catch (e) {}
+      done();
+    });
+  $httpClient.get({ url: "https://checkmyip.com/json?ip=" + encodeURIComponent(ip), timeout: 8000, headers: { "Accept": "application/json" } },
+    function (err, resp, data) {
+      try { const j = JSON.parse(data); const v = Number(j.risk && j.risk.score); if (!err && isFinite(v)) scores.push(Math.max(0, Math.min(100, 100 - v))); } catch (e) {}
+      done();
+    });
+  $httpClient.get({ url: "https://cdnping.org/json/" + encodeURIComponent(ip), timeout: 8000, headers: { "Accept": "application/json" } },
+    function (err, resp, data) {
+      try { const j = JSON.parse(data); const v = Number(j.quality); if (!err && isFinite(v)) scores.push(Math.max(0, Math.min(100, v))); } catch (e) {}
       done();
     });
 }
@@ -173,6 +183,36 @@ function fetchIpfinalScore(ip,cb){
     });
   });
 }
+
+function fetchCleanipScore(ip,cb){
+  const h={"User-Agent":UA2,"Accept":"text/html,application/xhtml+xml"};
+  $httpClient.get({url:"https://cleanip.io/"+encodeURIComponent(ip),timeout:10000,headers:h},function(err,resp,data){
+    if(!err&&resp&&resp.status>=200&&resp.status<300&&data){
+      const m=String(data).match(/data-score="(\d+)"/);
+      if(m)return cb(Math.max(0,Math.min(100,Number(m[1]))));
+    }
+    const bh={"User-Agent":UA2,"Accept":"application/json","Referer":"https://cleanip.io/"};
+    $httpClient.get({url:"https://cleanip.io/api/v2/challenge",timeout:10000,headers:bh},function(e1,r1,d1){
+      let c=null;try{c=JSON.parse(d1);}catch(e){}
+      if(e1||!r1||r1.status!==200||!c||!c.ok||!c.seed)return cb(null);
+      const diff=Number(c.difficulty)||0;let prefix="";for(let i=0;i<diff;i++)prefix+="0";
+      let nonce=null;
+      for(let n=0;n<5000000;n++){if(hexOf(sha256(utf8Bytes(c.seed+":"+n))).indexOf(prefix)===0){nonce=String(n);break;}}
+      if(nonce===null)return cb(null);
+      const th=Object.assign({},bh,{"Content-Type":"application/json"});
+      $httpClient.post({url:"https://cleanip.io/api/v2/token",timeout:10000,headers:th,body:JSON.stringify({seed:c.seed,nonce:nonce})},function(e2,r2,d2){
+        let tk=null;try{tk=JSON.parse(d2);}catch(e){}
+        if(e2||!r2||r2.status!==200||!tk||!tk.ok||!tk.token)return cb(null);
+        const rh={"User-Agent":UA2,"Accept":"application/json","Referer":"https://cleanip.io/"+encodeURIComponent(ip),"x-anti-bot-token":tk.token};
+        $httpClient.get({url:"https://cleanip.io/api/v2/"+encodeURIComponent(ip),timeout:10000,headers:rh},function(e3,r3,d3){
+          let j=null;try{j=JSON.parse(d3);}catch(e){}
+          const v=j&&j.assessment&&Number(j.assessment.score);
+          cb(!e3&&r3&&r3.status===200&&j&&j.ok&&isFinite(v)?Math.max(0,Math.min(100,v)):null);
+        });
+      });
+    });
+  });
+}
 function refineTop(ok,cb){
   const top=ok.slice(0,5);
   let idx=0;
@@ -181,13 +221,15 @@ function refineTop(ok,cb){
     const r=top[idx++];
     fetchIppureScore(r.ip,function(s1){
       fetchIpfinalScore(r.ip,function(s2){
-        const added=[s1,s2].filter(v=>v!==null);
+       fetchCleanipScore(r.ip,function(s3){
+        const added=[s1,s2,s3].filter(v=>v!==null);
         if(added.length){
           const n=r.sources||1;
           r.score=Math.round((r.score*n+added.reduce((a,b)=>a+b,0))/(n+added.length));
           r.sources=n+added.length;
         }
         next();
+       });
       });
     });
   };
@@ -203,7 +245,7 @@ function finish(results) {
   // 连通性过关优先，再比纯净度，同分比延迟
   const sortOk = () => ok.sort((a, b) => (b.conn ? 1 : 0) - (a.conn ? 1 : 0) || b.score - a.score || a.ms - b.ms);
   sortOk();
-  // 前 5 名精查 IPPure + IPFinal 后再定名次
+  // 前 5 名精查 IPPure + IPFinal + CleanIP 后再定名次（七源全借鉴 ip-toolbox）
   refineTop(ok, function () { sortOk(); decide(ok); });
 }
 
