@@ -40,7 +40,7 @@ function checkAI(name, cb) {
 function checkConn(name, cb) {
   // 连通性门槛：generate_204 和插件资源站都要通，避免选到纯净但实际连不上的节点
   let pending = 2, pass = 0;
-  const urls = ["https://www.gstatic.com/generate_204", "https://raw.githubusercontent.com/"];
+  const urls = ["https://www.gstatic.com/generate_204", "https://cdn.jsdelivr.net/"];
   urls.forEach(u => {
     $httpClient.get({ url: u, node: name, timeout: 8000 }, function (err, resp) {
       const status = resp ? resp.status : 0;
@@ -107,7 +107,7 @@ function finish(results) {
   // 延迟后经策略组预热资源站，失败则重新设置一次再试
   const warm = (attempt) => {
     let pending = 2, pass = 0;
-    ["https://kelee.one/", "https://raw.githubusercontent.com/"].forEach(u => {
+    ["https://kelee.one/", "https://cdn.jsdelivr.net/"].forEach(u => {
       $httpClient.get({ url: u, node: GROUP, timeout: 8000 }, function (err, resp) {
         const status = resp ? resp.status : 0;
         if (!err && status >= 200 && status < 500) pass++;
