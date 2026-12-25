@@ -12,7 +12,7 @@ const GROUPS = [["PROXY", args.proxy], ["手动策略", args.manual], ["Muse", a
 const THRESHOLD = Number(args.threshold != null ? args.threshold : 5);
 const NOTIFY = args.notify !== false;
 const CACHE_KEY = "purity-cache-v10"; // 节点分数跨组共用缓存
-const CACHE_TTL = 6 * 3600 * 1000; // 分数缓存 6 小时
+const CACHE_TTL = 3 * 3600 * 1000; // 分数缓存 3 小时
 
 function scoreOf(d) {
   let s = 100;
