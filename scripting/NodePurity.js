@@ -7,7 +7,7 @@ if (Array.isArray(args)) args = { group: args[0], threshold: args[1], notify: ar
 const GROUP = args.group || "PROXY";
 const THRESHOLD = Number(args.threshold != null ? args.threshold : 5);
 const NOTIFY = args.notify !== false;
-const CACHE_KEY = "purity-cache-v7-" + GROUP;
+const CACHE_KEY = "purity-cache-v8-" + GROUP;
 const CACHE_TTL = 6 * 3600 * 1000; // 分数缓存 6 小时
 
 function scoreOf(d) {
@@ -16,25 +16,6 @@ function scoreOf(d) {
   if (d.hosting) s -= 30;  // 机房/托管 IP
   if (d.mobile) s += 10;   // 移动网络
   return Math.max(0, Math.min(100, s));
-}
-
-const AI_SITES = [
-  { key: "chatgpt", url: "https://chatgpt.com/", block: /unsupported_country|not available in your country|access denied/i },
-  { key: "claude", url: "https://claude.ai/", block: /not available in your region|unsupported region|access denied/i },
-  { key: "gemini", url: "https://gemini.google.com/", block: /not available in your country|isn.t available/i },
-  { key: "muse", url: "https://muse.ai/", block: /not available in your country|unsupported region|access denied/i }
-];
-
-function checkAI(name, cb) {
-  let pending = AI_SITES.length, pass = 0;
-  AI_SITES.forEach(site => {
-    $httpClient.get({ url: site.url, node: name, timeout: 8000, headers: { "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15" } },
-      function (err, resp, data) {
-        const status = resp ? resp.status : 0;
-        if (!err && status >= 200 && status < 400 && !(data && site.block.test(data))) pass++;
-        if (--pending === 0) cb(pass);
-      });
-  });
 }
 
 function checkConn(name, cb) {
@@ -85,10 +66,7 @@ function checkNode(name, cb) {
       multiScore(d.query, name, base.score, function (avg, n) {
         base.score = avg;
         base.sources = n;
-        checkAI(name, function (aiPass) {
-          base.ai = aiPass;
-          checkConn(name, function (conn) { base.conn = conn; cb(base); });
-        });
+        checkConn(name, function (conn) { base.conn = conn; cb(base); });
       });
     } catch (e) { cb(null); }
   });
@@ -222,8 +200,8 @@ function finish(results) {
     if (NOTIFY) $notification.post("节点纯净度", GROUP, "全部节点检测失败，未切换");
     return $done();
   }
-  // 先保证主流 AI 可用（ChatGPT/Claude/Gemini/Muse 全通优先），再比纯净度，同分比延迟
-  const sortOk = () => ok.sort((a, b) => (b.conn ? 1 : 0) - (a.conn ? 1 : 0) || (b.ai || 0) - (a.ai || 0) || b.score - a.score || a.ms - b.ms);
+  // 连通性过关优先，再比纯净度，同分比延迟
+  const sortOk = () => ok.sort((a, b) => (b.conn ? 1 : 0) - (a.conn ? 1 : 0) || b.score - a.score || a.ms - b.ms);
   sortOk();
   // 前 5 名精查 IPPure + IPFinal 后再定名次
   refineTop(ok, function () { sortOk(); decide(ok); });
@@ -233,13 +211,13 @@ function decide(ok) {
   const best = ok[0];
   const current = $config.getSelectedPolicy(GROUP);
   const cur = ok.find(r => r.name === current);
-  console.log(JSON.stringify(ok.map(r => r.name + ":" + r.score + "/AI" + (r.ai || 0) + "/4/" + r.ms + "ms")));
+  console.log(JSON.stringify(ok.map(r => r.name + ":" + r.score + "/" + r.ms + "ms")));
 
   let msg;
   let switched = false;
   if (best.name === current) {
     msg = "当前 " + current + " 已是最高分 " + best.score;
-  } else if (cur && cur.conn && (best.ai || 0) <= (cur.ai || 0) && best.score - cur.score < THRESHOLD) {
+  } else if (cur && cur.conn && best.score - cur.score < THRESHOLD) {
     msg = "最高 " + best.name + " " + best.score + " 分，未高出当前 " + current + " " + cur.score + " 分达 " + THRESHOLD + "，不切换";
   } else {
     const changed = $config.setSelectPolicy(GROUP, best.name);
