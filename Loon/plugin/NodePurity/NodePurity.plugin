@@ -7,7 +7,7 @@
 #!homepage=https://github.com/taeyon9717/pubilc
 
 [Argument]
-group = input,PROXY,tag=策略组名,desc=要接管的手动选择策略组
+group = input,PROXY,tag=策略组名,desc=要接管的手动选择策略组，多个组用逗号分隔（如 PROXY,手动策略）
 threshold = input,5,type=number,tag=切换门槛分差,desc=新节点纯净度须高出当前节点至少这么多分才切换
 notify = switch,true,tag=切换通知
 

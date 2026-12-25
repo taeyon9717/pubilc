@@ -4,10 +4,10 @@
 
 let args = (typeof $argument === "object" && $argument) ? $argument : {};
 if (Array.isArray(args)) args = { group: args[0], threshold: args[1], notify: args[2] };
-const GROUP = args.group || "PROXY";
+const GROUPS = String(args.group || "PROXY").split(/[,，;；]/).map(x => x.trim()).filter(Boolean);
 const THRESHOLD = Number(args.threshold != null ? args.threshold : 5);
 const NOTIFY = args.notify !== false;
-const CACHE_KEY = "purity-cache-v9-" + GROUP;
+const CACHE_KEY = "purity-cache-v10"; // 节点分数跨组共用缓存
 const CACHE_TTL = 6 * 3600 * 1000; // 分数缓存 6 小时
 
 function scoreOf(d) {
@@ -236,20 +236,20 @@ function refineTop(ok,cb){
   next();
 }
 
-function finish(results) {
+function finish(results, GROUP, doneCb) {
   const ok = results.filter(Boolean);
   if (!ok.length) {
     if (NOTIFY) $notification.post("节点纯净度", GROUP, "全部节点检测失败，未切换");
-    return $done();
+    return doneCb();
   }
   // 连通性过关优先，再比纯净度，同分比延迟
   const sortOk = () => ok.sort((a, b) => (b.conn ? 1 : 0) - (a.conn ? 1 : 0) || b.score - a.score || a.ms - b.ms);
   sortOk();
   // 前 5 名精查 IPPure + IPFinal + CleanIP 后再定名次（七源全借鉴 ip-toolbox）
-  refineTop(ok, function () { sortOk(); decide(ok); });
+  refineTop(ok, function () { sortOk(); decide(ok, GROUP, doneCb); });
 }
 
-function decide(ok) {
+function decide(ok, GROUP, doneCb) {
   const best = ok[0];
   const current = $config.getSelectedPolicy(GROUP);
   const cur = ok.find(r => r.name === current);
@@ -271,7 +271,7 @@ function decide(ok) {
   const end = () => {
     if (NOTIFY) $notification.post("节点纯净度", GROUP, msg);
     console.log(msg);
-    $done();
+    doneCb();
   };
   if (!switched) return end();
   // 强制刷新：脚本切换后 Loon 资源下载可能还拿旧连接池，
@@ -295,6 +295,7 @@ function decide(ok) {
   setTimeout(() => warm(1), 800);
 }
 
+function runGroup(GROUP, doneCb) {
 $config.getSubPolicies(GROUP, function (text) {
   let nodes = [];
   try { nodes = text ? JSON.parse(text) : []; } catch (e) {}
@@ -302,7 +303,7 @@ $config.getSubPolicies(GROUP, function (text) {
   nodes = nodes.map(n => (typeof n === "string" ? n : (n.name || n.policy || ""))).filter(Boolean);
   if (!nodes.length) {
     if (NOTIFY) $notification.post("节点纯净度", GROUP, "没拿到节点列表，检查策略组名");
-    return $done();
+    return doneCb();
   }
 
   // 读缓存，未过期的直接用
@@ -317,7 +318,7 @@ $config.getSubPolicies(GROUP, function (text) {
     else todo.push(i);
   });
 
-  if (!todo.length) return finish(results);
+  if (!todo.length) return finish(results, GROUP, doneCb);
   // 限并发：44 节点 × 每节点多次请求，全并发会把连接打满、拖垮正常流量
   const CONCURRENCY = 4;
   let idx = 0, running = 0, doneCount = 0;
@@ -331,10 +332,18 @@ $config.getSubPolicies(GROUP, function (text) {
         running--;
         if (++doneCount === todo.length) {
           try { $persistentStore.write(JSON.stringify(cache), CACHE_KEY); } catch (e) {}
-          finish(results);
+          finish(results, GROUP, doneCb);
         } else next();
       });
     }
   }
   next();
 });
+}
+
+// 逐个策略组顺序检测（group 参数逗号分隔可填多个）
+let gi = 0;
+(function nextGroup() {
+  if (gi >= GROUPS.length) return $done();
+  runGroup(GROUPS[gi++], nextGroup);
+})();
