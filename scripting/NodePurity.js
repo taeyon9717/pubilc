@@ -85,19 +85,43 @@ function finish(results) {
   console.log(JSON.stringify(ok.map(r => r.name + ":" + r.score + "/AI" + (r.ai || 0) + "/4/" + r.ms + "ms")));
 
   let msg;
+  let switched = false;
   if (best.name === current) {
     msg = "当前 " + current + " 已是最高分 " + best.score;
   } else if (cur && cur.conn && (best.ai || 0) <= (cur.ai || 0) && best.score - cur.score < THRESHOLD) {
     msg = "最高 " + best.name + " " + best.score + " 分，未高出当前 " + current + " " + cur.score + " 分达 " + THRESHOLD + "，不切换";
   } else {
     const changed = $config.setSelectPolicy(GROUP, best.name);
+    switched = !!changed;
     msg = changed
-      ? "已切换 " + current + " → " + best.name + "（纯净度 " + best.score + "，AI " + (best.ai || 0) + "/3，" + best.cc + "，" + best.ms + "ms）"
+      ? "已切换 " + current + " → " + best.name + "（纯净度 " + best.score + "，AI " + (best.ai || 0) + "/4，" + best.cc + "，" + best.ms + "ms）"
       : "切换失败：策略组或节点无效（" + GROUP + " / " + best.name + "），确认该组是手动选择类型";
   }
-  if (NOTIFY) $notification.post("节点纯净度", GROUP, msg);
-  console.log(msg);
-  $done();
+  const end = () => {
+    if (NOTIFY) $notification.post("节点纯净度", GROUP, msg);
+    console.log(msg);
+    $done();
+  };
+  if (!switched) return end();
+  // 强制刷新：脚本切换后 Loon 资源下载可能还拿旧连接池，
+  // 延迟后经策略组预热资源站，失败则重新设置一次再试
+  const warm = (attempt) => {
+    let pending = 2, pass = 0;
+    ["https://kelee.one/", "https://raw.githubusercontent.com/"].forEach(u => {
+      $httpClient.get({ url: u, node: GROUP, timeout: 8000 }, function (err, resp) {
+        const status = resp ? resp.status : 0;
+        if (!err && status >= 200 && status < 500) pass++;
+        if (--pending === 0) {
+          if (pass === 2) { msg += "，资源站预热成功"; end(); }
+          else if (attempt < 2) {
+            $config.setSelectPolicy(GROUP, best.name);
+            setTimeout(() => warm(attempt + 1), 1000);
+          } else { msg += "，资源站预热失败（" + pass + "/2）"; end(); }
+        }
+      });
+    });
+  };
+  setTimeout(() => warm(1), 800);
 }
 
 $config.getSubPolicies(GROUP, function (text) {
