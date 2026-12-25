@@ -7,7 +7,7 @@ if (Array.isArray(args)) args = { group: args[0], threshold: args[1], notify: ar
 const GROUP = args.group || "PROXY";
 const THRESHOLD = Number(args.threshold != null ? args.threshold : 5);
 const NOTIFY = args.notify !== false;
-const CACHE_KEY = "purity-cache-v2-" + GROUP;
+const CACHE_KEY = "purity-cache-v3-" + GROUP;
 const CACHE_TTL = 6 * 3600 * 1000; // 分数缓存 6 小时
 
 function scoreOf(d) {
@@ -21,7 +21,8 @@ function scoreOf(d) {
 const AI_SITES = [
   { key: "chatgpt", url: "https://chatgpt.com/", block: /unsupported_country|not available in your country|access denied/i },
   { key: "claude", url: "https://claude.ai/", block: /not available in your region|unsupported region|access denied/i },
-  { key: "gemini", url: "https://gemini.google.com/", block: /not available in your country|isn.t available/i }
+  { key: "gemini", url: "https://gemini.google.com/", block: /not available in your country|isn.t available/i },
+  { key: "muse", url: "https://muse.ai/", block: /not available in your country|unsupported region|access denied/i }
 ];
 
 function checkAI(name, cb) {
@@ -60,12 +61,12 @@ function finish(results) {
     if (NOTIFY) $notification.post("节点纯净度", GROUP, "全部节点检测失败，未切换");
     return $done();
   }
-  // 先保证主流 AI 可用（ChatGPT/Claude/Gemini 全通优先），再比纯净度，同分比延迟
+  // 先保证主流 AI 可用（ChatGPT/Claude/Gemini/Muse 全通优先），再比纯净度，同分比延迟
   ok.sort((a, b) => (b.ai || 0) - (a.ai || 0) || b.score - a.score || a.ms - b.ms);
   const best = ok[0];
   const current = $config.getSelectedPolicy(GROUP);
   const cur = ok.find(r => r.name === current);
-  console.log(JSON.stringify(ok.map(r => r.name + ":" + r.score + "/AI" + (r.ai || 0) + "/3/" + r.ms + "ms")));
+  console.log(JSON.stringify(ok.map(r => r.name + ":" + r.score + "/AI" + (r.ai || 0) + "/4/" + r.ms + "ms")));
 
   let msg;
   if (best.name === current) {
