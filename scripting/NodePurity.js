@@ -7,7 +7,7 @@ if (Array.isArray(args)) args = { group: args[0], threshold: args[1], notify: ar
 const GROUP = args.group || "PROXY";
 const THRESHOLD = Number(args.threshold != null ? args.threshold : 5);
 const NOTIFY = args.notify !== false;
-const CACHE_KEY = "purity-cache-v3-" + GROUP;
+const CACHE_KEY = "purity-cache-v4-" + GROUP;
 const CACHE_TTL = 6 * 3600 * 1000; // 分数缓存 6 小时
 
 function scoreOf(d) {
@@ -37,6 +37,19 @@ function checkAI(name, cb) {
   });
 }
 
+function checkConn(name, cb) {
+  // 连通性门槛：generate_204 和插件资源站都要通，避免选到纯净但实际连不上的节点
+  let pending = 2, pass = 0;
+  const urls = ["https://www.gstatic.com/generate_204", "https://raw.githubusercontent.com/"];
+  urls.forEach(u => {
+    $httpClient.get({ url: u, node: name, timeout: 8000 }, function (err, resp) {
+      const status = resp ? resp.status : 0;
+      if (!err && status >= 200 && status < 500) pass++;
+      if (--pending === 0) cb(pass === 2);
+    });
+  });
+}
+
 function checkNode(name, cb) {
   const t0 = Date.now();
   $httpClient.get({
@@ -50,7 +63,10 @@ function checkNode(name, cb) {
       const d = JSON.parse(data);
       if (d.status !== "success") return cb(null);
       const base = { name: name, score: scoreOf(d), ms: ms, ip: d.query, cc: d.countryCode, isp: d.isp, proxy: !!d.proxy, hosting: !!d.hosting, mobile: !!d.mobile };
-      checkAI(name, function (aiPass) { base.ai = aiPass; cb(base); });
+      checkAI(name, function (aiPass) {
+        base.ai = aiPass;
+        checkConn(name, function (conn) { base.conn = conn; cb(base); });
+      });
     } catch (e) { cb(null); }
   });
 }
@@ -62,7 +78,7 @@ function finish(results) {
     return $done();
   }
   // 先保证主流 AI 可用（ChatGPT/Claude/Gemini/Muse 全通优先），再比纯净度，同分比延迟
-  ok.sort((a, b) => (b.ai || 0) - (a.ai || 0) || b.score - a.score || a.ms - b.ms);
+  ok.sort((a, b) => (b.conn ? 1 : 0) - (a.conn ? 1 : 0) || (b.ai || 0) - (a.ai || 0) || b.score - a.score || a.ms - b.ms);
   const best = ok[0];
   const current = $config.getSelectedPolicy(GROUP);
   const cur = ok.find(r => r.name === current);
@@ -71,7 +87,7 @@ function finish(results) {
   let msg;
   if (best.name === current) {
     msg = "当前 " + current + " 已是最高分 " + best.score;
-  } else if (cur && (best.ai || 0) <= (cur.ai || 0) && best.score - cur.score < THRESHOLD) {
+  } else if (cur && cur.conn && (best.ai || 0) <= (cur.ai || 0) && best.score - cur.score < THRESHOLD) {
     msg = "最高 " + best.name + " " + best.score + " 分，未高出当前 " + current + " " + cur.score + " 分达 " + THRESHOLD + "，不切换";
   } else {
     const changed = $config.setSelectPolicy(GROUP, best.name);
