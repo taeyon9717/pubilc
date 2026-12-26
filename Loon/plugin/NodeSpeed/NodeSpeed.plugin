@@ -1,0 +1,17 @@
+#!name=节点测速自动选择
+#!desc=每小时逐个测速策略组内节点（Cloudflare 下载测速，方法借鉴 MaYIHEI/paperclip ipquality），自动切换到速度最高的节点；新节点须比当前快 20% 以上才切换。目标策略组必须是手动选择（select）类型。
+#!author=Muse
+#!date=2026-12-26
+#!category=节点
+#!icon=https://cdn.jsdelivr.net/gh/MaYIHEI/paperclip@main/loon/ipquality-web-test/icon.png
+#!homepage=https://github.com/taeyon9717/pubilc
+
+[Argument]
+proxy = switch,true,tag=PROXY 组
+manual = switch,false,tag=手动策略组
+claude = switch,false,tag=Muse 组
+notify = switch,true,tag=切换通知
+
+[Script]
+cron "0 * * * *" script-path=https://cdn.jsdelivr.net/gh/taeyon9717/pubilc@main/Loon/plugin/NodeSpeed/NodeSpeed.js,tag=测速定时检测,timeout=300,argument=[{proxy},{manual},{claude},{notify}]
+generic script-path=https://cdn.jsdelivr.net/gh/taeyon9717/pubilc@main/Loon/plugin/NodeSpeed/NodeSpeed.js,tag=测速立即检测,timeout=300,argument=[{proxy},{manual},{claude},{notify}]
