@@ -29,11 +29,7 @@ function download(node, bytes, cb) {
 }
 
 function testNode(node, cb) {
-  download(node, 262144, r1 => {
-    if (!r1) return cb({ name: node, mbps: 0 });
-    if (r1.ms >= 900) return cb({ name: node, mbps: r1.mbps });
-    download(node, 1048576, r2 => cb({ name: node, mbps: r2 ? r2.mbps : r1.mbps }));
-  });
+  download(node, 262144, r1 => cb({ name: node, mbps: r1 ? r1.mbps : 0 }));
 }
 
 function runGroup(GROUP, doneCb) {
@@ -49,7 +45,20 @@ function runGroup(GROUP, doneCb) {
         const n = nodes[i++]; running++;
         testNode(n, r => { results.push(r); running--; next(); });
       }
-      if (i >= nodes.length && running === 0) decide();
+      if (i >= nodes.length && running === 0) refine();
+    }
+    function refine() {
+      const cur = $config.getSelectedPolicy(GROUP);
+      const top = results.filter(r => r.mbps > 0).sort((a, b) => b.mbps - a.mbps).slice(0, 5);
+      const targets = top.slice();
+      const curR = results.find(r => r.name === cur);
+      if (curR && curR.mbps > 0 && !targets.includes(curR)) targets.push(curR);
+      let j = 0;
+      (function step() {
+        if (j >= targets.length) return decide();
+        const t = targets[j++];
+        download(t.name, 1048576, r2 => { if (r2) t.mbps = r2.mbps; step(); });
+      })();
     }
     function decide() {
       const ok = results.filter(r => r.mbps > 0).sort((a, b) => b.mbps - a.mbps);
