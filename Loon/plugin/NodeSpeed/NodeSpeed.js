@@ -6,8 +6,8 @@ let args = {};
 if (typeof $argument === "string") {
   try { args = JSON.parse($argument); } catch (e) { args = $argument.split(",").map(x => x.trim()); }
 } else if (typeof $argument === "object" && $argument) args = $argument;
-if (Array.isArray(args)) args = { proxy: args[0], manual: args[1], claude: args[2], notify: args[3] };
-const GROUPS = [["PROXY", args.proxy], ["手动策略", args.manual], ["Muse", args.claude]]
+if (Array.isArray(args)) args = { proxy: args[0], manual: args[1], claude: args[2], gemini: args[3], notify: args[4] };
+const GROUPS = [["PROXY", args.proxy], ["手动策略", args.manual], ["Muse", args.claude], ["Gemini", args.gemini]]
   .filter(x => x[1] === true || x[1] === "true" || x[1] === 1 || x[1] === "1").map(x => x[0]);
 const NOTIFY = args.notify !== false && args.notify !== "false";
 const BASE = "https://speed.cloudflare.com";

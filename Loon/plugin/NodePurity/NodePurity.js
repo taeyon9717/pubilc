@@ -6,9 +6,9 @@ let args = {};
 if (typeof $argument === "string") {
   try { args = JSON.parse($argument); } catch (e) { args = $argument.split(",").map(x => x.trim()); }
 } else if (typeof $argument === "object" && $argument) args = $argument;
-if (Array.isArray(args)) args = { proxy: args[0], manual: args[1], claude: args[2], threshold: args[3], notify: args[4] };
+if (Array.isArray(args)) args = { proxy: args[0], manual: args[1], claude: args[2], gemini: args[3], threshold: args[4], notify: args[5] };
 
-const GROUPS = [["PROXY", args.proxy], ["手动策略", args.manual], ["Muse", args.claude]].filter(x => x[1] === true || x[1] === "true" || x[1] === 1 || x[1] === "1").map(x => x[0]);
+const GROUPS = [["PROXY", args.proxy], ["手动策略", args.manual], ["Muse", args.claude], ["Gemini", args.gemini]].filter(x => x[1] === true || x[1] === "true" || x[1] === 1 || x[1] === "1").map(x => x[0]);
 const THRESHOLD = Number(args.threshold != null ? args.threshold : 5);
 const NOTIFY = args.notify !== false;
 const CACHE_KEY = "purity-cache-v10"; // 节点分数跨组共用缓存
